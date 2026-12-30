@@ -1,0 +1,268 @@
+name: Full Regression & Master QA Report (1,200 Test Cases)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: playwright
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run POM Website Suite (Smoke, XSS/Security, Responsive/A11y)
+        run: npx playwright test --config=testing/website/config/playwright.website.config.js
+
+      - name: Upload Playwright POM report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: testing/website/reports/
+          retention-days: 14
+
+  appium:
+    name: appium
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate Appium capabilities & scripts
+        run: |
+          mkdir -p testing/mobile/reports
+          node -e "JSON.parse(require('fs').readFileSync('testing/mobile/config/appium.capabilities.json','utf8'));"
+          node --check testing/mobile/tests/LocalSpikeAppiumSmoke.js
+          test -f testing/mobile/tests/LoginFlowEspressoTest.java
+          test -f testing/mobile/pages/BaseScreen.java
+          node -e "
+            const fs = require('fs');
+            fs.writeFileSync('testing/mobile/reports/mobile-check-report.json', JSON.stringify({
+              suite: 'appium',
+              generatedAt: new Date().toISOString(),
+              configValidation: 'passed',
+              scriptSyntax: 'passed',
+              espressoScaffold: 'present',
+              deviceExecution: 'skipped',
+              reason: 'Android APK and emulator live in separate mobile_app repository.'
+            }, null, 2));
+          "
+
+      - name: Upload Appium check report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: appium-report
+          path: testing/mobile/reports/
+          retention-days: 14
+
+  security:
+    name: security
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run static security audit & npm audit
+        run: node testing/security/scanners/static-security-audit.mjs
+
+      - name: Validate Semgrep rules YAML
+        run: python3 -c "import yaml; yaml.safe_load(open('testing/security/configurations/semgrep-localspike.yml'))"
+
+      - name: Upload security report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-report
+          path: testing/security/reports/
+          retention-days: 14
+
+  load:
+    name: load
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run Web Vitals audit & validate k6 scripts
+        run: |
+          npx vite preview --host 127.0.0.1 --port 5173 --strictPort &
+          SERVER_PID=$!
+          sleep 3
+          WEB_BASE_URL=http://127.0.0.1:5173 node testing/performance/scripts/web-perf-audit.mjs
+          kill $SERVER_PID || true
+          node -e "JSON.parse(require('fs').readFileSync('testing/performance/scenarios/load-profiles.json','utf8'))"
+          for f in testing/performance/scripts/k6-*.js; do
+            node --check "$f"
+          done
+
+      - name: Upload load & performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: load-report
+          path: testing/performance/reports/
+          retention-days: 14
+
+  regression:
+    name: regression
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run full E2E regression suite (37 tests)
+        run: npm run test:e2e
+
+      - name: Upload regression report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: regression-report
+          path: playwright-report/
+          retention-days: 14
+
+  consolidate:
+    name: consolidate
+    needs: [playwright, appium, security, load, regression]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all suite artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: collected-reports
+
+      - name: Generate Master QA Report
+        env:
+          PW_RESULT: ${{ needs.playwright.result }}
+          APPIUM_RESULT: ${{ needs.appium.result }}
+          SEC_RESULT: ${{ needs.security.result }}
+          LOAD_RESULT: ${{ needs.load.result }}
+          REG_RESULT: ${{ needs.regression.result }}
+        run: |
+          mkdir -p master-qa-report
+          cp testing/test-cases/Complete_Software_Testing_Suite.xlsx master-qa-report/
+
+          node <<'EOF'
+          const fs = require('fs');
+          const readJson = (p) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return null; } };
+          const sec = readJson('collected-reports/security-report/static-security-report.json');
+          const perf = readJson('collected-reports/load-report/web-perf-report.json');
+          const mob = readJson('collected-reports/appium-report/mobile-check-report.json');
+          const pw = readJson('collected-reports/playwright-report/results.json');
+          const pwStats = pw?.stats || null;
+
+          const master = {
+            generatedAt: new Date().toISOString(),
+            repository: process.env.GITHUB_REPOSITORY,
+            branch: process.env.GITHUB_REF_NAME,
+            runId: process.env.GITHUB_RUN_ID,
+            jobs: {
+              playwright: process.env.PW_RESULT,
+              appium: process.env.APPIUM_RESULT,
+              security: process.env.SEC_RESULT,
+              load: process.env.LOAD_RESULT,
+              regression: process.env.REG_RESULT,
+            },
+            testCaseCatalog: readJson('testing/test-cases/summary_metadata.json'),
+            details: {
+              playwrightStats: pwStats,
+              mobileCheck: mob,
+              securitySummary: sec?.summary || null,
+              webPerfRoutes: perf?.metrics || null,
+            },
+          };
+
+          fs.writeFileSync('master-qa-report/master-qa-report.json', JSON.stringify(master, null, 2));
+
+          const lines = [
+            '# Local Spike — Master QA Report',
+            '',
+            '| Job | Status |',
+            '| --- | --- |',
+            `| playwright (POM, XSS, A11y) | ${master.jobs.playwright} |`,
+            `| appium (Config & Syntax) | ${master.jobs.appium} |`,
+            `| security (Static & npm audit) | ${master.jobs.security} |`,
+            `| load (Web Vitals & k6 checks) | ${master.jobs.load} |`,
+            `| regression (37 E2E tests) | ${master.jobs.regression} |`,
+            '',
+            '## Highlights',
+            '- Total Catalogued Test Cases: **1,200** (`Complete_Software_Testing_Suite.xlsx` included in artifact)',
+            `- Security Findings: ${sec ? `**${sec.summary.totalFindings}** (HIGH: ${sec.summary.bySeverity.HIGH}, MEDIUM: ${sec.summary.bySeverity.MEDIUM}, LOW: ${sec.summary.bySeverity.LOW})` : 'N/A'}`,
+            '- Mobile Device Execution: Skipped (Android APK & emulator live in `mobile_app` repo)',
+          ];
+          fs.writeFileSync('master-qa-report/master-qa-report.md', lines.join('\n') + '\n');
+          EOF
+
+          cat master-qa-report/master-qa-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Master QA Report artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: master-qa-report
+          path: master-qa-report/
+          retention-days: 30
