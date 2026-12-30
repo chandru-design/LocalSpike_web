@@ -1,0 +1,49 @@
+{
+  "total": 1200,
+  "worksheets": [
+    "Mobile Application Testing",
+    "Website Testing",
+    "Security Testing",
+    "Load and Performance Testing",
+    "Summary Dashboard"
+  ],
+  "categories": {
+    "mobile": {
+      "count": 300,
+      "ids": "MOB-001..MOB-300",
+      "automation": {
+        "Automated": 22,
+        "Automatable": 175,
+        "Manual": 103
+      }
+    },
+    "website": {
+      "count": 300,
+      "ids": "WEB-001..WEB-300",
+      "automation": {
+        "Automated": 192,
+        "Automatable": 102,
+        "Manual": 6
+      }
+    },
+    "security": {
+      "count": 300,
+      "ids": "SEC-001..SEC-300",
+      "automation": {
+        "Automated": 31,
+        "Automatable": 254,
+        "Manual": 15
+      }
+    },
+    "performance": {
+      "count": 300,
+      "ids": "PERF-001..PERF-300",
+      "automation": {
+        "Automated": 236,
+        "Automatable": 31,
+        "Manual": 33
+      }
+    }
+  },
+  "initial_status": "Not Executed"
+}

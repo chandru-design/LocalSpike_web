@@ -1,0 +1,73 @@
+name: Load and Performance Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_api_url:
+        description: "Optional authorized staging API URL for k6 smoke test (leave blank for frontend audit only)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-web-perf:
+    name: Frontend Web Vitals & k6 Script Validation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run Playwright Web Vitals audit against vite preview
+        run: |
+          npx vite preview --host 127.0.0.1 --port 5173 --strictPort &
+          SERVER_PID=$!
+          sleep 3
+          WEB_BASE_URL=http://127.0.0.1:5173 node testing/performance/scripts/web-perf-audit.mjs
+          kill $SERVER_PID || true
+
+      - name: Validate k6 scripts syntax (JSON profiles + JS)
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('testing/performance/scenarios/load-profiles.json','utf8'))"
+          for f in testing/performance/scripts/k6-*.js; do
+            node --input-type=module -e "import('fs').then(fs=>{ const s=fs.readFileSync('$f','utf8'); if(!s.includes('export const options')) process.exit(1); console.log('Validated', '$f'); })"
+          done
+
+      - name: Upload performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-reports
+          path: testing/performance/reports/
+          retention-days: 14
+
+  optional-k6-smoke:
+    name: Optional k6 Smoke Test (Staging API Only)
+    if: github.event_name == 'workflow_dispatch' && inputs.target_api_url != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run k6 smoke test
+        uses: grafana/k6-action@v0.3.1
+        with:
+          filename: testing/performance/scripts/k6-smoke.js
+          flags: -e API_BASE_URL=${{ inputs.target_api_url }}

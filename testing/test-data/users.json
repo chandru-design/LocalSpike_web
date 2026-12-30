@@ -1,0 +1,26 @@
+{
+  "users": [
+    {
+      "_id": "u1",
+      "name": "Arjun Kumar",
+      "email": "arjun@localspike.test",
+      "age": 22,
+      "role": "user"
+    },
+    {
+      "_id": "u2",
+      "name": "Karthik Raj",
+      "email": "karthik@localspike.test",
+      "age": 24,
+      "role": "user"
+    },
+    {
+      "_id": "u3",
+      "name": "Vikram S",
+      "email": "vikram@localspike.test",
+      "age": 21,
+      "role": "user"
+    }
+  ],
+  "note": "Synthetic test data only. Credentials are supplied via environment variables."
+}

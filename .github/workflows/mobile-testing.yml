@@ -1,0 +1,47 @@
+name: Mobile Application Automated Testing
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_appium_notes:
+        description: "Confirm Android APK/emulator execution requirements are understood"
+        required: false
+        default: "true"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate-mobile-framework:
+    name: Validate Mobile Test Config & Scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validate Appium capabilities JSON
+        run: node -e "JSON.parse(require('fs').readFileSync('testing/mobile/config/appium.capabilities.json','utf8')); console.log('appium.capabilities.json is valid JSON');"
+
+      - name: Syntax-check Appium smoke script
+        run: node --check testing/mobile/tests/LocalSpikeAppiumSmoke.js
+
+      - name: Verify Espresso test scaffold exists
+        run: test -f testing/mobile/tests/LoginFlowEspressoTest.java && test -f testing/mobile/pages/BaseScreen.java
+
+      - name: Publish honest execution limitations summary
+        run: |
+          {
+            echo "## Mobile Application Testing Summary"
+            echo ""
+            echo "- Config validation & JS syntax check: **Passed**"
+            echo "- Espresso/Appium UI execution: **Not Executed in this workflow**"
+            echo "- Reason: The native Android project (\`app/\`), APK artifact, and Android emulator/device live outside \`LocalSpike_web.git\`."
+            echo "- To execute Espresso tests locally inside \`app/\`: \`./gradlew connectedDebugAndroidTest\`"
+            echo "- To execute Appium smoke tests locally: set \`APPIUM_SERVER_URL\` and \`ANDROID_APK_PATH\`, then run \`node testing/mobile/tests/LocalSpikeAppiumSmoke.js\`"
+          } >> "$GITHUB_STEP_SUMMARY"

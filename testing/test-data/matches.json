@@ -1,0 +1,22 @@
+[
+  {
+    "_id": "m1",
+    "tournamentName": "Vellore Summer Championship 2025",
+    "teamA": "Vellore Warriors",
+    "teamB": "Chennai Challengers",
+    "status": "Upcoming",
+    "teamAScore": 0,
+    "teamBScore": 0,
+    "predict": "Vellore Warriors"
+  },
+  {
+    "_id": "m2",
+    "tournamentName": "CMC Community Spike Cup",
+    "teamA": "Salem Blockers",
+    "teamB": "Chennai Challengers",
+    "status": "Completed",
+    "teamAScore": 3,
+    "teamBScore": 1,
+    "predict": "Salem Blockers"
+  }
+]

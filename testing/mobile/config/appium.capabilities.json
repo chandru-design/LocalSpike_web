@@ -1,0 +1,12 @@
+{
+  "platformName": "Android",
+  "appium:automationName": "UiAutomator2",
+  "appium:appPackage": "com.example.localspike",
+  "appium:appActivity": "com.example.localspike.SplashActivity",
+  "appium:deviceName": "${ANDROID_DEVICE_NAME}",
+  "appium:platformVersion": "${ANDROID_PLATFORM_VERSION}",
+  "appium:app": "${ANDROID_APK_PATH}",
+  "appium:noReset": false,
+  "appium:newCommandTimeout": 120,
+  "appium:autoGrantPermissions": false
+}

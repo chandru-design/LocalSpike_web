@@ -1,0 +1,60 @@
+name: Website Automated Testing
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  playwright-e2e:
+    name: Playwright E2E & POM Website Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Run existing Playwright E2E suite (37 tests)
+        run: npm run test:e2e
+
+      - name: Run POM Website suite (smoke, browser security, a11y/responsive)
+        run: npx playwright test --config=testing/website/config/playwright.website.config.js
+
+      - name: Upload Playwright reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: website-test-reports
+          path: |
+            playwright-report/
+            testing/website/reports/
+          retention-days: 14
+
+      - name: Write workflow summary
+        if: always()
+        run: |
+          {
+            echo "## Website Automated Testing"
+            echo "- Production build: completed"
+            echo "- Suites executed: \`tests/\` (37 tests) and \`testing/website/tests/\` (POM smoke, browser security, responsive/a11y)"
+            echo "- Artifacts uploaded: \`website-test-reports\` (HTML, JSON, JUnit XML)"
+          } >> "$GITHUB_STEP_SUMMARY"

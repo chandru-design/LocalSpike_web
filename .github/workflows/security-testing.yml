@@ -1,0 +1,75 @@
+name: Security and Vulnerability Testing
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      run_zap_baseline:
+        description: "Run OWASP ZAP baseline scan against staging URL (requires target_url)"
+        required: false
+        default: false
+        type: boolean
+      target_url:
+        description: "Authorized staging URL for optional ZAP baseline scan"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  static-security-audit:
+    name: Static Security Audit & Dependency Check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run static security & hygiene scanner
+        run: node testing/security/scanners/static-security-audit.mjs
+
+      - name: Validate Semgrep rules YAML
+        run: python3 -c "import yaml, sys; yaml.safe_load(open('testing/security/configurations/semgrep-localspike.yml'))"
+
+      - name: Upload security reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-audit-reports
+          path: testing/security/reports/
+          retention-days: 14
+
+      - name: Publish summary
+        if: always()
+        run: |
+          if [ -f testing/security/reports/static-security-report.md ]; then
+            cat testing/security/reports/static-security-report.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  optional-zap-baseline:
+    name: Optional OWASP ZAP Baseline (Manual)
+    if: github.event_name == 'workflow_dispatch' && inputs.run_zap_baseline == true && inputs.target_url != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run OWASP ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.12.0
+        with:
+          target: ${{ inputs.target_url }}
+          rules_file_name: testing/security/configurations/zap-baseline.conf
+          allow_issue_writing: false

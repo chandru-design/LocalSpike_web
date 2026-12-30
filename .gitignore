@@ -8,3 +8,5 @@ test-results/
 blob-report/
 *.log
 .DS_Store
+testing/*/reports/*
+!testing/*/reports/.gitkeep

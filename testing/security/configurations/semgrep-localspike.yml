@@ -1,0 +1,40 @@
+rules:
+  - id: localspike-no-dangerously-set-innerhtml
+    patterns:
+      - pattern: dangerouslySetInnerHTML
+    message: Avoid dangerouslySetInnerHTML in React components to prevent XSS.
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: localspike-no-eval
+    patterns:
+      - pattern-either:
+          - pattern: eval(...)
+          - pattern: new Function(...)
+    message: Avoid dynamic code execution (eval / new Function).
+    languages: [javascript, typescript]
+    severity: ERROR
+
+  - id: localspike-express-wildcard-cors
+    pattern: app.use(cors())
+    message: Wildcard CORS enabled without explicit origin allowlist (SEC-FIND-08).
+    languages: [javascript]
+    severity: WARNING
+
+  - id: localspike-hardcoded-jwt-fallback
+    pattern: process.env.JWT_SECRET_KEY || $FALLBACK
+    message: Hardcoded fallback JWT secret detected (SEC-FIND-04). Fail fast when unset.
+    languages: [javascript]
+    severity: ERROR
+
+  - id: localspike-android-http-body-logging
+    pattern: logging.setLevel(HttpLoggingInterceptor.Level.BODY)
+    message: Unconditional HTTP body logging may leak credentials and JWTs in Logcat (SEC-FIND-05).
+    languages: [java]
+    severity: ERROR
+
+  - id: localspike-req-console-dump
+    pattern: console.log(req)
+    message: Logging full request object may expose sensitive headers or passwords.
+    languages: [javascript]
+    severity: WARNING
